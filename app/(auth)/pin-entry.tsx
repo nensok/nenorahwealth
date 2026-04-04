@@ -1,12 +1,11 @@
-import { useState } from 'react';
-import { View, Text, Pressable, StyleSheet, Alert } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { router } from 'expo-router';
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { PinPad } from '@/components/ui/pin-pad';
-import { useColors } from '@/hooks/use-colors';
-import { useAuthStore } from '@/stores/auth-store';
-import { useAppStore } from '@/stores/app-store';
+import { PinPad } from "@/components/ui/pin-pad";
+import { useColors } from "@/hooks/use-colors";
+import { useAppStore } from "@/stores/app-store";
+import { useAuthStore } from "@/stores/auth-store";
+import { router } from "expo-router";
+import { useState } from "react";
+import { Alert, Image, Pressable, StyleSheet, Text, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 
 export default function PinEntryScreen() {
   const colors = useColors();
@@ -18,7 +17,7 @@ export default function PinEntryScreen() {
   async function handlePin(pin: string) {
     const ok = await verifyPin(pin);
     if (ok) {
-      router.replace('/(tabs)');
+      router.replace("/(tabs)");
     } else {
       setIsError(true);
       setTimeout(() => setIsError(false), 800);
@@ -27,16 +26,16 @@ export default function PinEntryScreen() {
 
   function handleForgotPin() {
     Alert.alert(
-      'Reset PIN',
-      'Resetting your PIN will delete all your financial data. This cannot be undone.',
+      "Reset PIN",
+      "Resetting your PIN will delete all your financial data. This cannot be undone.",
       [
-        { text: 'Cancel', style: 'cancel' },
+        { text: "Cancel", style: "cancel" },
         {
-          text: 'Reset & Delete Data',
-          style: 'destructive',
+          text: "Reset & Delete Data",
+          style: "destructive",
           onPress: async () => {
             await removePin();
-            router.replace('/(onboarding)/welcome');
+            router.replace("/(onboarding)/welcome");
           },
         },
       ],
@@ -48,10 +47,11 @@ export default function PinEntryScreen() {
       <View style={styles.container}>
         {/* Brand */}
         <View style={styles.brand}>
-          <View style={[styles.logoWrap, { backgroundColor: colors.accent + '20', borderColor: colors.accent + '40' }]}>
-            <MaterialIcons name="account-balance-wallet" size={32} color={colors.accent} />
-          </View>
-          <Text style={[styles.appName, { color: colors.text }]}>NenorahWealth</Text>
+          <Image
+            source={require("@/assets/images/logo.png")}
+            style={styles.logo}
+            resizeMode="contain"
+          />
           {settings?.userName ? (
             <Text style={[styles.welcomeBack, { color: colors.muted }]}>
               Welcome back, {settings.userName}
@@ -73,7 +73,9 @@ export default function PinEntryScreen() {
         )}
 
         <Pressable onPress={handleForgotPin} style={styles.forgotBtn}>
-          <Text style={[styles.forgotText, { color: colors.muted }]}>Forgot PIN?</Text>
+          <Text style={[styles.forgotText, { color: colors.muted }]}>
+            Forgot PIN?
+          </Text>
         </Pressable>
       </View>
     </SafeAreaView>
@@ -82,19 +84,16 @@ export default function PinEntryScreen() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1 },
-  container: { flex: 1, justifyContent: 'center', paddingHorizontal: 32, gap: 40 },
-  brand: { alignItems: 'center', gap: 12 },
-  logoWrap: {
-    width: 72,
-    height: 72,
-    borderRadius: 24,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1.5,
+  container: {
+    flex: 1,
+    justifyContent: "center",
+    paddingHorizontal: 32,
+    gap: 40,
   },
-  appName: { fontSize: 22, fontWeight: '800' },
+  brand: { alignItems: "center", gap: 12 },
+  logo: { width: 150, height: 150 },
   welcomeBack: { fontSize: 14 },
-  errorText: { textAlign: 'center', fontSize: 14, marginTop: -20 },
-  forgotBtn: { alignItems: 'center', paddingVertical: 12 },
-  forgotText: { fontSize: 14, fontWeight: '500' },
+  errorText: { textAlign: "center", fontSize: 14, marginTop: -20 },
+  forgotBtn: { alignItems: "center", paddingVertical: 12 },
+  forgotText: { fontSize: 14, fontWeight: "500" },
 });

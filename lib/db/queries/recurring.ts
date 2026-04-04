@@ -112,8 +112,10 @@ export async function processDueRecurring(
   const today = new Date();
   const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
 
+  // Use strictly-less-than so a recurring created today isn't silently
+  // auto-inserted on the very next app launch (first run happens on next due date).
   const dueRows = await db.getAllAsync<RawRecurring>(
-    `SELECT * FROM recurring_transactions WHERE active = 1 AND next_due_date <= ?`,
+    `SELECT * FROM recurring_transactions WHERE active = 1 AND next_due_date < ?`,
     [todayStr],
   );
 
@@ -122,8 +124,8 @@ export async function processDueRecurring(
     const r = rowToRecurring(row);
     let dueDate = r.nextDueDate;
 
-    // Process all overdue occurrences
-    while (dueDate <= todayStr) {
+    // Process all overdue occurrences (strictly before today)
+    while (dueDate < todayStr) {
       const [y, m] = dueDate.split('-').map(Number);
 
       if (r.type === 'income') {

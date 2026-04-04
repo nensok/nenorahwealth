@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { View, Text, ScrollView, StyleSheet } from 'react-native';
+import { View, Text, ScrollView, StyleSheet, Image } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Input } from '@/components/ui/input';
@@ -40,6 +40,11 @@ export default function InitialIncomeScreen() {
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
       <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
         <View style={styles.header}>
+          <Image
+            source={require('@/assets/images/logo.png')}
+            style={styles.logo}
+            resizeMode="contain"
+          />
           <Text style={[styles.title, { color: colors.text }]}>Hello, {name}!</Text>
           <Text style={[styles.subtitle, { color: colors.muted }]}>
             What is your income this month? (You can skip this and add it later.)
@@ -83,7 +88,8 @@ export default function InitialIncomeScreen() {
 const styles = StyleSheet.create({
   safe: { flex: 1 },
   container: { flexGrow: 1, padding: 24, gap: 32, justifyContent: 'center' },
-  header: { gap: 12 },
+  header: { gap: 12, alignItems: 'center' },
+  logo: { width: 90, height: 90, marginBottom: 4 },
   title: { fontSize: 26, fontWeight: '700' },
   subtitle: { fontSize: 15, lineHeight: 22 },
   fields: { gap: 16 },

@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "nenorahwealth",
+    "name": "NW",
     "slug": "nenorahwealth",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -39,7 +39,7 @@
           "resizeMode": "contain",
           "backgroundColor": "#ffffff",
           "dark": {
-            "backgroundColor": "#000000"
+            "backgroundColor": "#FFFFFF"
           }
         }
       ],
