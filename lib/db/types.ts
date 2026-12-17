@@ -13,7 +13,7 @@ export interface Db {
   withTransactionAsync(task: () => Promise<void>): Promise<void>;
 }
 
-export interface Settings { userName: string; currencySymbol: string; onboardingDone: boolean; theme: 'dark' | 'light'; reminders: boolean; olderRecordsDone: boolean; phoneUnlock: boolean; setupDone: boolean }
+export interface Settings { userName: string; currencySymbol: string; onboardingDone: boolean; theme: 'dark' | 'light'; reminders: boolean; olderRecordsDone: boolean; phoneUnlock: boolean; setupDone: boolean; lastBackup: ISODate | null; backupSnooze: ISODate | null }
 export interface Category { id: number; name: string; color: string; icon: string | null; isDefault: boolean; bucketId: number }
 export interface Income { id: number; amount: number; source: string; month: number; year: number; date: ISODate; notes: string | null; createdAt: string }
 export interface Expense { id: number; amount: number; categoryId: number; description: string; date: ISODate; month: number; year: number; createdAt: string }

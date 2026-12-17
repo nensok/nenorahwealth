@@ -6,8 +6,9 @@ import { checkingCopy, getSqlite } from '../db/client';
 import { runMigrations } from '../db/migrations';
 import type { Db } from '../db/types';
 import { today } from '../core/dates';
+import { ask } from '../app/dialog';
 import { useApp } from '@/stores/app';
-import { deliver, type Where } from './files';
+import { canSaveToFolder, deliver, type Where } from './files';
 
 const MIME = 'application/octet-stream';
 
@@ -15,6 +16,14 @@ const MIME = 'application/octet-stream';
 export async function backUp(where: Where): Promise<boolean> {
   const db = await getSqlite();
   return deliver(`NoraWealth backup ${today()}.db`, MIME, await db.serializeAsync(), where);
+}
+const recordBackup = () => useApp.getState().setSettings({ lastBackup: today(), backupSnooze: null });
+/** Backs up and notes the date. The share sheet does not say whether anything was sent, so after sharing we ask. */
+export async function backUpAndRecord(where: Where): Promise<boolean> {
+  if (!(await backUp(where))) return false;
+  const saved = (where === 'save' && canSaveToFolder) || (await ask('Did you save the backup?', 'Only say yes if the file reached somewhere safe, such as Google Drive or your computer.', 'Yes, saved'));
+  if (saved) await recordBackup();
+  return true;
 }
 /** For the error screen: works even when the upgrade has failed. */
 export const saveRawCopy = () => backUp(Platform.OS === 'android' ? 'save' : 'share');
@@ -59,6 +68,8 @@ export async function replaceWith(checked: CheckedBackup): Promise<void> {
   await SQLite.backupDatabaseAsync({ sourceDatabase: checked.sqlite, destDatabase: await getSqlite() });
   await checked.discard();
   await useApp.getState().init();
+  // The records now match a file the user holds.
+  await recordBackup();
 }
 export async function restoreFromFile(): Promise<boolean> {
   const f = await pickBackup();

@@ -64,7 +64,7 @@ export async function loadSnapshot(db: Db): Promise<Snapshot> {
 
 export async function getSettings(db: Db): Promise<Settings> {
   const row = await db.getFirstAsync<Record<string, unknown>>('SELECT * FROM settings WHERE id = 1');
-  return fromRow<Settings>(row ?? { user_name: '', currency_symbol: '₦', onboarding_done: 0, theme: 'light', reminders: 0, older_records_done: 0, phone_unlock: 0, setup_done: 0 });
+  return fromRow<Settings>(row ?? { user_name: '', currency_symbol: '₦', onboarding_done: 0, theme: 'light', reminders: 0, older_records_done: 0, phone_unlock: 0, setup_done: 0, last_backup: null, backup_snooze: null });
 }
 export async function saveSettings(db: Db, data: Partial<Settings>): Promise<void> {
   const keys = Object.keys(data) as (keyof Settings)[];

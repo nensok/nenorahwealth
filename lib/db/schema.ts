@@ -163,7 +163,7 @@ export const SQL_INDEXES = [
 // ─────────────────────────────────────────────────────────────
 // Schema Version
 // ─────────────────────────────────────────────────────────────
-export const CURRENT_SCHEMA_VERSION = 9;
+export const CURRENT_SCHEMA_VERSION = 10;
 
 // ─────────────────────────────────────────────────────────────
 // v8 (NoraWealth 2.0)
@@ -236,4 +236,13 @@ export const SQL_V9 = [
   `UPDATE settings SET setup_done = onboarding_done`,
   // New phones start in light mode. People already set up keep what they chose.
   `UPDATE settings SET theme = 'light' WHERE onboarding_done = 0`,
+];
+
+// ─────────────────────────────────────────────────────────────
+// v10: backup reminder
+// ─────────────────────────────────────────────────────────────
+export const SQL_V10 = [
+  `ALTER TABLE settings ADD COLUMN last_backup TEXT`,
+  // The reminder stays hidden before this date, after "Later".
+  `ALTER TABLE settings ADD COLUMN backup_snooze TEXT`,
 ];

@@ -10,7 +10,7 @@ Split your salary, track your spending, clear your debts and see what you own. R
 - **Wealth:** stocks (average cost, fees, realised gains, dividends), mutual funds (deposits, withdrawals, value) and savings goals. Prices are typed in.
 - **Debts:** what you owe and what is owed to you, with interest, payoff dates and a comparison of ways to clear them.
 - **Reports:** any month or year, on screen, as Excel or as PDF.
-- **Back up and restore:** one file, checked before anything is replaced. Version 1 backups work. This is the only backup: Android's automatic copy to Google Drive is switched off (`allowBackup` in `app.json`), so records leave the phone only when you send them.
+- **Back up and restore:** one file, checked before anything is replaced. Version 1 backups work. This is the only backup: Android's automatic copy to Google Drive is switched off (`allowBackup` in `app.json`), so records leave the phone only when you send them. Home asks for a backup when the last one is more than 14 days old.
 
 - **First run:** a short introduction, a PIN, then guided entry of your salary, its split, cash, regular payments, debts and investments. Any step can be skipped.
 

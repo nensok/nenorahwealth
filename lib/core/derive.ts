@@ -1,6 +1,6 @@
 import type { Debt, Holding, Plan, Snapshot, TradeRow } from '../db/types';
 import { allocate, type Allocation } from './allocation';
-import { addMonths, iso, currentYM, daysInMonth, monthEnd, parts, shiftYM, today, ymKey, type ISODate, type YM } from './dates';
+import { addMonths, daysBetween, iso, currentYM, daysInMonth, monthEnd, parts, shiftYM, today, ymKey, type ISODate, type YM } from './dates';
 import { debtState, payoff, type DebtState, type Payoff } from './debts';
 import { position, tradeCash, type Position } from './holdings';
 import { r2, sum } from './money';
@@ -130,6 +130,15 @@ export function leftToSpend(s: Snapshot, ym: YM): { amount: number; of: number; 
   if (planFor(s, ym)) { const of = sum(lines.map((b) => b.planned)); return { amount: r2(of - spent), of, planned: true }; }
   const t = totalsFor(s, ym);
   return { amount: t.left, of: r2(t.income + t.dividends), planned: false };
+}
+
+// ── Backup ────────────────────────────────────────────────────────────────
+/** Whether to ask for a backup, and how old the last one is (null: never made). `snooze` is the date the question may return. */
+export function backupDue(s: Snapshot, lastBackup: ISODate | null, snooze: ISODate | null, now = today()): { days: number | null } | null {
+  const records = [s.income, s.expenses, s.plans, s.holdings, s.goals, s.debts, s.checkpoints, s.recurring];
+  if (!records.some((r) => r.length) || (snooze && now < snooze)) return null;
+  const days = lastBackup ? daysBetween(lastBackup, now) : null;
+  return days === null || days > 14 ? { days } : null;
 }
 
 // ── Coming up ─────────────────────────────────────────────────────────────

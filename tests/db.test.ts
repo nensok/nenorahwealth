@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { cashAt, debtsAt, holdingsAt, leftToSpend, netWorthAt, netWorthHistory, totalsFor, upcoming } from '../lib/core/derive';
+import { backupDue, cashAt, debtsAt, holdingsAt, leftToSpend, netWorthAt, netWorthHistory, totalsFor, upcoming } from '../lib/core/derive';
 import { runMigrations } from '../lib/db/migrations';
-import { addHolding, changeTrade, deleteCategory, insert, loadSnapshot, mergeOlder, nextOn, recordDue, saveExpense, saveIncome, savePlan, saveSetup, setLimit, setPrice, setRecurringActive } from '../lib/db/repo';
+import { addHolding, changeTrade, deleteCategory, getSettings, insert, loadSnapshot, mergeOlder, nextOn, recordDue, saveExpense, saveIncome, savePlan, saveSettings, saveSetup, setLimit, setPrice, setRecurringActive } from '../lib/db/repo';
 import { DEFAULT_CATEGORIES } from '../lib/db/default-categories';
 import * as v from '../lib/db/schema';
 import { buildReport } from '../lib/reports/build';
@@ -182,4 +182,36 @@ test('setup is skipped for people who already use the app', async () => {
   const old = await v1Phone(); await runMigrations(old);
   assert.equal((await old.getFirstAsync<{ setup_done: number }>('SELECT setup_done FROM settings'))!.setup_done, 1);
   assert.equal((await (await fresh()).getFirstAsync<{ setup_done: number }>('SELECT setup_done FROM settings'))!.setup_done, 0);
+});
+
+test('a phone on 2.0 (schema 9) gains the backup dates and keeps its settings', async () => {
+  const db = await v1Phone();
+  for (const sql of [...v.SQL_V8, ...v.SQL_V9]) db.raw.exec(sql);
+  db.raw.exec('UPDATE schema_version SET version = 9');
+  await runMigrations(db);
+  const before = await getSettings(db);
+  assert.deepEqual([before.userName, before.lastBackup, before.backupSnooze], ['Nen', null, null]);
+  await saveSettings(db, { lastBackup: '2026-12-01', backupSnooze: '2026-12-20' });
+  await saveSettings(db, { backupSnooze: null });
+  const after = await getSettings(db);
+  assert.deepEqual([after.lastBackup, after.backupSnooze], ['2026-12-01', null]);
+});
+
+test('a backup is asked for when there are records and none in the last 14 days', async () => {
+  const db = await fresh();
+  const now = '2026-12-17';
+  assert.equal(backupDue(await loadSnapshot(db), null, null, now), null); // nothing to lose yet
+  await saveExpense(db, null, { amount: 1, description: 'x', categoryId: 1, date: now });
+  const s = await loadSnapshot(db);
+  assert.deepEqual(backupDue(s, null, null, now), { days: null });
+  assert.equal(backupDue(s, '2026-12-03', null, now), null); // 14 days old
+  assert.deepEqual(backupDue(s, '2026-12-02', null, now), { days: 15 });
+  assert.equal(backupDue(s, null, '2026-12-18', now), null); // put off
+  assert.deepEqual(backupDue(s, null, '2026-12-17', now), { days: null }); // the wait is over
+});
+
+test('any kind of record counts as something to back up', async () => {
+  const db = await fresh();
+  await insert(db, 'cash_checkpoints', { date: '2026-12-01', amount: 10 });
+  assert.ok(backupDue(await loadSnapshot(db), null, null, '2026-12-17'));
 });

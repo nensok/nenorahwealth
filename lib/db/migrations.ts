@@ -14,6 +14,7 @@ import {
   SQL_SETTINGS,
   SQL_V8,
   SQL_V9,
+  SQL_V10,
 } from "./schema";
 
 /** Runs in one transaction and throws on failure, leaving the database exactly as it was. */
@@ -132,6 +133,11 @@ export async function runMigrations(db: Db): Promise<void> {
       // ── v8 → v9: guided setup ───────────────────────────────
       if (currentVersion < 9) {
         for (const sql of SQL_V9) await db.execAsync(sql);
+      }
+
+      // ── v9 → v10: backup reminder ───────────────────────────
+      if (currentVersion < 10) {
+        for (const sql of SQL_V10) await db.execAsync(sql);
       }
 
       // Update schema version (clean + safe)

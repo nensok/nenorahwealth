@@ -32,7 +32,7 @@ const empty: Snapshot = { categories: [], income: [], expenses: [], buckets: [],
 
 export const useApp = create<AppState>((set, get) => ({
   status: 'loading', error: '', snap: empty, pinSet: false, unlocked: false, recorded: 0, older: null, ym: currentYM(),
-  settings: { userName: '', currencySymbol: '₦', onboardingDone: false, theme: 'light', reminders: false, olderRecordsDone: false, phoneUnlock: false, setupDone: false },
+  settings: { userName: '', currencySymbol: '₦', onboardingDone: false, theme: 'light', reminders: false, olderRecordsDone: false, phoneUnlock: false, setupDone: false, lastBackup: null, backupSnooze: null },
 
   init: async () => {
     try {

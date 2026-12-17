@@ -4,7 +4,7 @@ import { Button, Page, Section, TopBar, Txt } from '@/components/ui';
 import { ask, tell } from '@/lib/app/dialog';
 import { readOriginal } from '@/lib/db/client';
 import { loadSnapshot } from '@/lib/db/repo';
-import { backUp, openBackup, pickBackup, replaceWith } from '@/lib/export/backup';
+import { backUpAndRecord, openBackup, pickBackup, replaceWith } from '@/lib/export/backup';
 import { canSaveToFolder, deliver, type Where } from '@/lib/export/files';
 
 const why = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -17,7 +17,7 @@ export default function Backup() {
   }
   async function save(where: Where) {
     setBusy(where);
-    try { if ((await backUp(where)) && where === 'save') tell('Backup saved', 'Keep a copy off this phone too, such as in Google Drive or on your computer.'); } catch (e) { tell('Could not back up', why(e)); }
+    try { if ((await backUpAndRecord(where)) && where === 'save') tell('Backup saved', 'Keep a copy off this phone too, such as in Google Drive or on your computer.'); } catch (e) { tell('Could not back up', why(e)); }
     setBusy(null);
   }
   async function restore() {

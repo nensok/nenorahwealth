@@ -6,16 +6,19 @@ import { Band, Mark, TrendLine } from '@/components/figures';
 import { Button, Dot, IconButton, LinkButton, List, Money, Notice, Page, Row, Section, Txt, useTheme } from '@/components/ui';
 import { tell } from '@/lib/app/dialog';
 import { space } from '@/lib/app/theme';
-import { currentYM, dateLabel, daysInMonth, dueLabel, monthLabel, parts, shiftYM, monthEnd, today, MONTHS } from '@/lib/core/dates';
-import { bucketLines, leftToSpend, netWorthAt, netWorthHistory, upcoming } from '@/lib/core/derive';
+import { currentYM, dateLabel, daysInMonth, dueLabel, monthLabel, parts, shiftYM, monthEnd, today, addDays, MONTHS } from '@/lib/core/dates';
+import { backupDue, bucketLines, leftToSpend, netWorthAt, netWorthHistory, upcoming } from '@/lib/core/derive';
 import { money, r2 } from '@/lib/core/money';
 import { bringInOlder } from '@/lib/db/older';
+import { backUpAndRecord } from '@/lib/export/backup';
+import { canSaveToFolder } from '@/lib/export/files';
 import { useApp, useCurrency, useSnap } from '@/stores/app';
 
 export default function Home() {
   const t = useTheme(), inset = useSafeAreaInsets(), currency = useCurrency(), s = useSnap();
-  const { older, recorded, set, write, setSettings } = useApp();
+  const { settings, older, recorded, set, write, setSettings } = useApp();
   const [merging, setMerging] = useState(false);
+  const [backing, setBacking] = useState(false);
   const now = today(), ym = currentYM();
   const left = leftToSpend(s, ym), lines = bucketLines(s, ym);
   const daysToGo = daysInMonth(ym.year, ym.month) - parts(now).d + 1;
@@ -25,6 +28,7 @@ export default function Home() {
   const change = before === null ? null : r2(net.total - before);
   const soon = upcoming(s, now).filter((u) => u.date <= monthEnd(shiftYM(ym, 1))).slice(0, 5);
   const go = (href: Href) => () => router.push(href);
+  const backup = backupDue(s, settings.lastBackup, settings.backupSnooze, now);
 
   async function merge() {
     setMerging(true);
@@ -34,6 +38,12 @@ export default function Home() {
       if (n) tell('Older records added', `${n.income} income, ${n.expenses} expenses and ${n.investments} investments were added. Any regular items came in switched off.`);
     } catch (e) { tell('Could not add the older records', String(e)); }
     setMerging(false);
+  }
+
+  async function backUpNow() {
+    setBacking(true);
+    try { await backUpAndRecord('share'); } catch (e) { tell('Could not back up', e instanceof Error ? e.message : String(e)); }
+    setBacking(false);
   }
 
   return (
@@ -79,6 +89,17 @@ export default function Home() {
         <Notice>
           <Txt v="small">{recorded === 1 ? '1 regular item fell due and was recorded.' : `${recorded} regular items fell due and were recorded.`}</Txt>
           <View style={{ flexDirection: 'row', gap: space.xl }}><LinkButton label="See them" onPress={() => { set({ recorded: 0 }); router.push('/money'); }} /><LinkButton label="Dismiss" onPress={() => set({ recorded: 0 })} /></View>
+        </Notice>
+      ) : null}
+
+      {backup ? (
+        <Notice>
+          <Txt v="strong">{backup.days === null ? 'Not backed up yet' : `Last backup: ${backup.days} days ago`}</Txt>
+          <Txt v="small">Your records are only on this phone. If it is lost or broken, anything not backed up goes with it.</Txt>
+          <View style={{ flexDirection: 'row', gap: space.m }}>
+            <Button label={canSaveToFolder ? 'Back up now' : 'Download backup'} onPress={backUpNow} busy={backing} style={{ flex: 1 }} />
+            <Button label="Later" kind="quiet" onPress={() => setSettings({ backupSnooze: addDays(now, 3) })} style={{ flex: 1 }} />
+          </View>
         </Notice>
       ) : null}
 

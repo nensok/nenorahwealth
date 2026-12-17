@@ -6,7 +6,7 @@ Commands: `npm test`, `npm run typecheck`, `npx expo lint`, `npx expo start`.
 
 ## Structure
 - `lib/core/`: pure maths, no Expo imports. `derive.ts` turns a Snapshot into every figure on screen.
-- `lib/db/`: `schema.ts` (v1 to v7 frozen, `SQL_V8` is 2.0, `SQL_V9` adds guided setup), `migrations.ts`, `repo.ts` (all reads and writes), `older.ts` (records left in the pre-April 2026 file).
+- `lib/db/`: `schema.ts` (v1 to v7 frozen, `SQL_V8` is 2.0, `SQL_V9` adds guided setup, `SQL_V10` the backup reminder), `migrations.ts`, `repo.ts` (all reads and writes), `older.ts` (records left in the pre-April 2026 file).
 - `lib/reports/build.ts`: one report model, used by the Reports screen, `lib/export/excel.ts` and `lib/export/pdf.ts`.
 - `lib/app/`: theme, PIN, reminders, dialogs. `components/ui.tsx`, `components/figures.tsx`: the design system. See `design/README.md`.
 - `stores/app.ts`: the only store. Holds the Snapshot. Every change goes through `write()`, which reloads it.

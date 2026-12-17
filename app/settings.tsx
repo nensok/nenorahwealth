@@ -6,6 +6,7 @@ import { Button, Field, List, Page, Row, Section, Segmented, Toggle, TopBar, Txt
 import { ask, tell } from '@/lib/app/dialog';
 import { canUnlockWithPhone } from '@/lib/app/pin';
 import { allowReminders } from '@/lib/app/reminders';
+import { dateLabel } from '@/lib/core/dates';
 import { useApp } from '@/stores/app';
 
 export default function Settings() {
@@ -43,7 +44,7 @@ export default function Settings() {
       <Section title="Your records">
         <List>
           <Row title="Reports" detail="Month or year, as Excel or PDF" onPress={go('/reports')} chevron />
-          <Row title="Back up and restore" onPress={go('/backup')} chevron />
+          <Row title="Back up and restore" detail={settings.lastBackup ? `Last backup ${dateLabel(settings.lastBackup)}` : 'Not backed up yet'} onPress={go('/backup')} chevron />
         </List>
       </Section>
       <Section title="Security">
