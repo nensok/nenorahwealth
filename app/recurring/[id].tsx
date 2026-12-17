@@ -1,148 +1,50 @@
-import { useState, useEffect } from 'react';
-import {
-  View, Text, ScrollView, StyleSheet, Alert, ActivityIndicator,
-  KeyboardAvoidingView, Platform, Pressable,
-} from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Input } from '@/components/ui/input';
-import { Button } from '@/components/ui/button';
-import { useColors } from '@/hooks/use-colors';
-import { useRecurringStore } from '@/stores/recurring-store';
-import { useAppStore } from '@/stores/app-store';
-import { parseCurrencyInput } from '@/lib/utils/currency';
-import type { RecurringTransaction } from '@/types';
+import { useState } from 'react';
+import { View } from 'react-native';
+import { AmountField, Button, Choice, DateField, Field, Page, Segmented, TopBar, Txt, useTheme, Wrap } from '@/components/ui';
+import { ask, tell } from '@/lib/app/dialog';
+import { addMonths, parts, today, type Frequency } from '@/lib/core/dates';
+import { parseAmount, toInput } from '@/lib/core/money';
+import { insert, recordDue, remove, update } from '@/lib/db/repo';
+import { useApp, useSnap } from '@/stores/app';
 
-const FREQUENCIES = ['weekly', 'monthly', 'yearly'] as const;
-const FREQ_LABEL: Record<string, string> = { weekly: 'Weekly', monthly: 'Monthly', yearly: 'Yearly' };
-
-export default function EditRecurringScreen() {
-  const colors = useColors();
+export default function RegularEdit() {
+  const t = useTheme(), s = useSnap(), write = useApp((x) => x.write);
   const { id } = useLocalSearchParams<{ id: string }>();
-  const [record, setRecord] = useState<RecurringTransaction | null>(null);
-  const [amount, setAmount] = useState('');
-  const [title, setTitle] = useState('');
-  const [frequency, setFrequency] = useState<'weekly' | 'monthly' | 'yearly'>('monthly');
-  const [saving, setSaving] = useState(false);
-
-  const getById = useRecurringStore((s) => s.getById);
-  const update = useRecurringStore((s) => s.update);
-  const remove = useRecurringStore((s) => s.remove);
-  const currency = useAppStore((s) => s.settings?.currencySymbol ?? '₦');
-
-  useEffect(() => {
-    async function load() {
-      const item = await getById(parseInt(id));
-      if (item) {
-        setRecord(item);
-        setAmount(String(item.amount));
-        setTitle(item.title);
-        setFrequency(item.frequency);
-      }
-    }
-    load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id]);
-
-  async function handleSave() {
-    const parsed = parseCurrencyInput(amount);
-    if (!parsed || !title.trim()) return;
-    setSaving(true);
-    await update(parseInt(id), { amount: parsed, title: title.trim(), frequency });
-    setSaving(false);
+  const r = id === 'new' ? undefined : s.recurring.find((x) => x.id === Number(id));
+  const [type, setType] = useState<'income' | 'expense'>(r?.type ?? 'expense');
+  const [amount, setAmount] = useState(toInput(r?.amount));
+  const [title, setTitle] = useState(r?.title ?? '');
+  const [categoryId, setCategory] = useState(r?.categoryId ?? s.categories[0]?.id ?? 1);
+  const [frequency, setFrequency] = useState<Frequency>(r?.frequency ?? 'monthly');
+  const [date, setDate] = useState(r?.nextDueDate ?? today());
+  const [error, setError] = useState<{ amount?: string; title?: string }>({});
+  async function save() {
+    const n = parseAmount(amount);
+    const e = { amount: n && n > 0 ? undefined : 'Enter an amount above zero.', title: title.trim() ? undefined : 'Give it a name.' };
+    setError(e);
+    if (e.amount || e.title) return;
+    const data = { type, amount: n!, title: title.trim(), categoryId: type === 'expense' ? categoryId : null, frequency, nextDueDate: date, anchorDay: r && r.nextDueDate === date ? r.anchorDay : parts(date).d };
+    try {
+      await write(async (db) => { if (r) await update(db, 'recurring_transactions', r.id, data); else await insert(db, 'recurring_transactions', { ...data, active: true }); await recordDue(db); });
+      router.back();
+    } catch (err) { tell('Could not save', String(err)); }
+  }
+  async function del() {
+    if (!r) return;
+    if (!(await ask(`Delete ${r.title}?`, 'Entries already recorded stay.', 'Delete', true))) return;
     router.back();
+    await write((db) => remove(db, 'recurring_transactions', r.id));
   }
-
-  function handleDelete() {
-    Alert.alert('Delete Recurring', 'Remove this recurring transaction?', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: async () => {
-          await remove(parseInt(id));
-          router.back();
-        },
-      },
-    ]);
-  }
-
-  if (!record) {
-    return (
-      <View style={[styles.loading, { backgroundColor: colors.background }]}>
-        <ActivityIndicator color={colors.accent} />
-      </View>
-    );
-  }
-
-  const isIncome = record.type === 'income';
-  const accent = isIncome ? colors.positive : colors.negative;
-
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
-      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-        <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
-          <View style={[styles.badge, { backgroundColor: accent + '20' }]}>
-            <Text style={[styles.badgeText, { color: accent }]}>
-              {isIncome ? 'Income' : 'Expense'} · {FREQ_LABEL[record.frequency]}
-            </Text>
-          </View>
-
-          <Text style={[styles.heading, { color: colors.text }]}>Edit Recurring</Text>
-
-          <Input
-            label={isIncome ? 'Source / Title' : 'Description'}
-            value={title}
-            onChangeText={setTitle}
-          />
-
-          <Input
-            label={`Amount (${currency})`}
-            value={amount}
-            onChangeText={setAmount}
-            keyboardType="decimal-pad"
-          />
-
-          {/* Frequency */}
-          <View>
-            <Text style={[styles.label, { color: colors.muted }]}>Frequency</Text>
-            <View style={styles.freqRow}>
-              {FREQUENCIES.map((f) => {
-                const active = frequency === f;
-                return (
-                  <Pressable
-                    key={f}
-                    onPress={() => setFrequency(f)}
-                    style={[styles.freqBtn, { borderColor: active ? colors.accent : colors.border, backgroundColor: active ? colors.accent + '15' : colors.surfaceElevated }]}
-                  >
-                    <Text style={[styles.freqText, { color: active ? colors.accent : colors.muted }]}>{FREQ_LABEL[f]}</Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-          </View>
-
-          <Text style={[styles.nextDue, { color: colors.muted }]}>Next due: {record.nextDueDate}</Text>
-
-          <Button label={saving ? 'Saving…' : 'Save Changes'} onPress={handleSave} loading={saving} />
-          <Button label="Delete" variant="danger" onPress={handleDelete} />
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </SafeAreaView>
+    <Page keyboard top={<TopBar title={r ? 'Edit regular item' : 'Add a regular item'} />} footer={<Button label={r ? 'Save changes' : 'Add regular item'} onPress={save} />}>
+      <Segmented value={type} onChange={setType} options={[{ value: 'expense', label: 'Expense' }, { value: 'income', label: 'Income' }]} />
+      <Field label="Name" value={title} onChangeText={setTitle} error={error.title} placeholder={type === 'income' ? 'For example, Salary' : 'For example, Rent'} />
+      <AmountField label="Amount" value={amount} onChange={setAmount} error={error.amount} />
+      {type === 'expense' ? <View style={{ gap: 8 }}><Txt v="strong">Category</Txt><Wrap>{s.categories.map((c) => <Choice key={c.id} label={c.name} color={t.slots[(s.buckets.find((b) => b.id === c.bucketId)?.slot ?? 0) % 8]} on={c.id === categoryId} onPress={() => setCategory(c.id)} />)}</Wrap></View> : null}
+      <View style={{ gap: 8 }}><Txt v="strong">How often</Txt><Segmented<Frequency> value={frequency} onChange={setFrequency} options={[{ value: 'weekly', label: 'Weekly' }, { value: 'monthly', label: 'Monthly' }, { value: 'yearly', label: 'Yearly' }]} /></View>
+      <DateField label="Next date" value={date} onChange={setDate} min={today()} max={addMonths(today(), 24)} hint={date === today() ? 'It will be recorded today, then again each time it falls due.' : undefined} />
+      {r ? <Button label="Delete" kind="danger" onPress={del} /> : null}
+    </Page>
   );
 }
-
-const styles = StyleSheet.create({
-  safe: { flex: 1 },
-  flex: { flex: 1 },
-  loading: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  container: { padding: 24, gap: 20, paddingBottom: 60 },
-  badge: { alignSelf: 'flex-start', paddingHorizontal: 12, paddingVertical: 5, borderRadius: 20 },
-  badgeText: { fontSize: 13, fontWeight: '700' },
-  heading: { fontSize: 24, fontWeight: '800' },
-  label: { fontSize: 13, fontWeight: '600', marginBottom: 8 },
-  freqRow: { flexDirection: 'row', gap: 8 },
-  freqBtn: { flex: 1, alignItems: 'center', paddingVertical: 12, borderRadius: 12, borderWidth: 1 },
-  freqText: { fontSize: 13, fontWeight: '600' },
-  nextDue: { fontSize: 13 },
-});

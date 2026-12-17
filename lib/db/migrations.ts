@@ -1,5 +1,5 @@
-import { DEFAULT_CATEGORIES } from "@/constants/categories";
-import type { SQLiteDatabase } from "expo-sqlite";
+import { DEFAULT_CATEGORIES } from "./default-categories";
+import type { Db } from "./types";
 import {
   CURRENT_SCHEMA_VERSION,
   SQL_BUDGETS,
@@ -12,10 +12,12 @@ import {
   SQL_RECURRING,
   SQL_SCHEMA_VERSION,
   SQL_SETTINGS,
+  SQL_V8,
+  SQL_V9,
 } from "./schema";
 
-export async function runMigrations(db: SQLiteDatabase): Promise<void> {
-  try {
+/** Runs in one transaction and throws on failure, leaving the database exactly as it was. */
+export async function runMigrations(db: Db): Promise<void> {
     // Ensure schema_version table exists
     await db.execAsync(SQL_SCHEMA_VERSION);
 
@@ -28,7 +30,10 @@ export async function runMigrations(db: SQLiteDatabase): Promise<void> {
 
     const currentVersion = versionRow?.version ?? 0;
 
-    if (currentVersion >= CURRENT_SCHEMA_VERSION) return;
+    if (currentVersion > CURRENT_SCHEMA_VERSION) {
+      throw new Error('This data was saved by a newer version of NoraWealth. Update the app, then try again.');
+    }
+    if (currentVersion === CURRENT_SCHEMA_VERSION) return;
 
     // Wrap EVERYTHING in a transaction (critical)
     await db.withTransactionAsync(async () => {
@@ -119,6 +124,16 @@ export async function runMigrations(db: SQLiteDatabase): Promise<void> {
         );
       }
 
+      // ── v7 → v8: NoraWealth 2.0 ─────────────────────────────
+      if (currentVersion < 8) {
+        for (const sql of SQL_V8) await db.execAsync(sql);
+      }
+
+      // ── v8 → v9: guided setup ───────────────────────────────
+      if (currentVersion < 9) {
+        for (const sql of SQL_V9) await db.execAsync(sql);
+      }
+
       // Update schema version (clean + safe)
       await db.execAsync(`DELETE FROM schema_version`);
       await db.runAsync(`INSERT INTO schema_version (version) VALUES (?)`, [
@@ -126,8 +141,4 @@ export async function runMigrations(db: SQLiteDatabase): Promise<void> {
       ]);
     });
 
-    console.log("Migrations completed successfully");
-  } catch (error) {
-    console.error("Migration failed:", error);
-  }
 }

@@ -1,124 +1,38 @@
-# NenorahWealth
+# NoraWealth 2.0
 
-A modern, offline-first personal finance app built with Expo and React Native. Track income, expenses, and investments — all stored locally on your device with no backend or internet connection required.
+Split your salary, track your spending, clear your debts and see what you own. Runs entirely on the phone: one SQLite file, no server, no account.
 
----
+## What it does
 
-## Features
+- **Home:** what is left to spend this month, net worth, and what is coming up.
+- **Plan:** split a salary into buckets. Fixed amounts come off first, percentages share the rest. Last month's plan carries forward. Category limits sit alongside.
+- **Money:** income and expenses in one list, searchable across every month. Regular items record themselves when due.
+- **Wealth:** stocks (average cost, fees, realised gains, dividends), mutual funds (deposits, withdrawals, value) and savings goals. Prices are typed in.
+- **Debts:** what you owe and what is owed to you, with interest, payoff dates and a comparison of ways to clear them.
+- **Reports:** any month or year, on screen, as Excel or as PDF.
+- **Back up and restore:** one file, checked before anything is replaced. Version 1 backups work. This is the only backup: Android's automatic copy to Google Drive is switched off (`allowBackup` in `app.json`), so records leave the phone only when you send them.
 
-- **Dashboard** — Animated debit-card balance widget, spending breakdown donut chart, 6-month income vs expense trend line, time-based greeting
-- **Income tracking** — Log earnings by month with source and notes
-- **Expense tracking** — Categorised expenses with color-coded categories and a native date picker
-- **Investments** — Portfolio tracker with live P&L, buy price vs current price, gold credit-card style summary card
-- **Excel export** — One-tap monthly report exported as a 3-sheet `.xlsx` file (Income, Expenses, Summary) shared via the native share sheet
-- **Backup & Restore** — Full SQLite database backup shared as a `.db` file; restore by importing any previous backup
-- **PIN security** — 4-digit PIN lock on app open with configurable inactivity auto-lock (5 min)
-- **Light / Dark mode** — Toggle in Settings; preference persisted to the database
-- **Offline-first** — All data lives in a local SQLite database; no account or internet required
+- **First run:** a short introduction, a PIN, then guided entry of your salary, its split, cash, regular payments, debts and investments. Any step can be skipped.
 
----
-
-## Tech Stack
-
-| Layer | Library |
-|-------|---------|
-| Framework | Expo SDK 55 / React Native 0.83 |
-| Navigation | Expo Router (typed routes) |
-| Database | expo-sqlite (async API, WAL mode) |
-| State | Zustand v5 |
-| Forms | react-hook-form |
-| Charts | react-native-svg (custom SVG area + donut charts) |
-| Animations | react-native-reanimated v4 |
-| Excel export | xlsx 0.18.5 |
-| PIN auth | expo-secure-store |
-
----
-
-## Project Structure
-
-```
-app/
-├── (auth)/          # PIN entry & setup screens
-├── (onboarding)/    # First-run name + currency setup
-├── (tabs)/          # Main tab screens (Dashboard, Income, Expenses, Investments, Settings)
-├── income/          # Add / Edit income screens
-├── expenses/        # Add / Edit expense screens
-├── investments/     # Add / Edit investment screens
-├── categories/      # Category management
-├── export.tsx       # Excel export screen
-└── backup.tsx       # Backup & restore screen
-
-lib/
-├── db/              # SQLite client, schema, migrations, per-table query functions
-├── export/          # Excel builder and backup/restore logic
-└── utils/           # Currency formatting, date helpers, financial calculations
-
-stores/              # Zustand stores — app, auth, income, expense, investment, category
-components/
-├── charts/          # Custom SVG charts (spending donut, 6-month trend line)
-├── forms/           # react-hook-form controlled forms
-└── ui/              # Reusable UI primitives (Button, Input, Card, PinPad, ListItem …)
-hooks/               # useColors, useAnimatedNumber, useInactivityLock
-constants/           # Theme color palettes, default category seeds
-types/               # Shared TypeScript interfaces
-```
-
----
-
-## Getting Started
-
-### Prerequisites
-
-- Node.js 18+
-- Android Studio (Android) or Xcode (iOS)
-
-### Install & run
+## Run it
 
 ```bash
-git clone https://github.com/nensok/nenorahwealth.git
-cd nenorahwealth
 npm install
-
-npm run android    # Android
-npm run ios        # iOS
-npm run web        # Browser
+npx expo start          # development
+npm test                # calculations, upgrade and reports (Node 22.5 or newer)
+npm run typecheck
+npm run build:apk       # installable Android file, through your Expo account
 ```
 
-### Lint
+`npm run web` opens a browser preview. It is for looking at screens; keep real records on the phone.
 
-```bash
-npm run lint
-```
+## Upgrading from version 1
 
----
+Install the new build **over** the old app. Do not uninstall first: that erases the records. The upgrade runs in one transaction, and a copy of the version 1 records is kept (Back up and restore, "Save that copy").
 
-## Database
+- Each 1.x holding becomes an "opening holding". Trades logged in 1.x are kept but not counted, because in 1.x they never changed the holding.
+- Before 4 April 2026 the app used a file called `nonorahwealth.db`. If it holds records that are missing, Home offers to add them.
 
-The app uses a local SQLite database (`nonorahwealth.db`) with the following tables:
+## How figures are worked out
 
-| Table | Description |
-|-------|-------------|
-| `settings` | Singleton — user name, currency symbol, theme, onboarding flag |
-| `categories` | Expense categories with name, color, and icon |
-| `income` | Income records indexed by `(year, month)` |
-| `expenses` | Expense records indexed by `(year, month)` and `category_id` |
-| `investments` | Investment positions with buy price and current price |
-| `schema_version` | Tracks applied migration version |
-
-Migrations run automatically on every startup via `lib/db/migrations.ts`. Current schema version: **3**.
-
----
-
-## Architecture Notes
-
-- **No backend** — `expo-sqlite` with WAL journal mode and `busy_timeout = 5000 ms` ensures reliable concurrent access during development hot-reloads
-- **Single DB connection** — Module-level promise mutex in `lib/db/client.ts` prevents concurrent `openDatabaseAsync` calls
-- **Computed values never stored** — Balance, portfolio value, and P&L are always derived at render time; never persisted
-- **React Compiler enabled** — Manual `useMemo` / `useCallback` are not used
-- **Theme hook** — `useColors()` reads `settings.theme` from the Zustand store and returns the matching palette from `constants/theme.ts`, making every component reactively theme-aware
-
----
-
-## License
-
-MIT
+See `docs/superpowers/specs/2026-12-17-norawealth-2-design.md`, section "Rules that matter".

@@ -1,88 +1,22 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+NoraWealth: offline personal finance app. Expo SDK 54 (runs in Expo Go 54.0.8), React Native 0.81, TypeScript strict, React Compiler on (no manual `useMemo`/`useCallback`), typed routes.
 
-## Commands
+Commands: `npm test`, `npm run typecheck`, `npx expo lint`, `npx expo start`.
 
-```bash
-npm start          # Start dev server
-npm run android    # Android
-npm run ios        # iOS
-npm run web        # Web
-npm run lint       # ESLint
-```
+## Structure
+- `lib/core/`: pure maths, no Expo imports. `derive.ts` turns a Snapshot into every figure on screen.
+- `lib/db/`: `schema.ts` (v1 to v7 frozen, `SQL_V8` is 2.0, `SQL_V9` adds guided setup), `migrations.ts`, `repo.ts` (all reads and writes), `older.ts` (records left in the pre-April 2026 file).
+- `lib/reports/build.ts`: one report model, used by the Reports screen, `lib/export/excel.ts` and `lib/export/pdf.ts`.
+- `lib/app/`: theme, PIN, reminders, dialogs. `components/ui.tsx`, `components/figures.tsx`: the design system. See `design/README.md`.
+- `stores/app.ts`: the only store. Holds the Snapshot. Every change goes through `write()`, which reloads it.
 
-No test runner is configured.
-
-## Architecture
-
-**NenorahWealth** — offline-first personal finance app (Expo SDK 54, React Native 0.81.5, TypeScript strict, React Compiler on, New Architecture on).
-
-### Key constraints
-- **expo-sqlite SDK 54 async API only**: use `openDatabaseAsync`, `getAllAsync`, `runAsync`. Never use legacy sync `openDatabase`.
-- **Typed routes enabled**: all `router.replace()` / `<Link href>` strings are type-checked.
-- **React Compiler on**: do not add `useMemo`/`useCallback` manually.
-- **Zustand v5**: plain `create()`, no immer.
-
-### Routing & auth flow
-
-`app/_layout.tsx` is the auth gate — it initializes the DB, reads settings, checks for a PIN, then redirects:
-- No onboarding done → `/(onboarding)/welcome`
-- No PIN set → `/(auth)/pin-setup`
-- PIN exists → `/(auth)/pin-entry` → on success → `/(tabs)`
-
-Route groups:
-```
-app/
-├── (auth)/        pin-entry, pin-setup
-├── (onboarding)/  welcome, initial-income
-├── (tabs)/        index (Dashboard), income, expenses, investments, settings
-├── income/        add, [id]
-├── expenses/      add, [id]
-├── investments/   add, [id]
-├── categories/    index, add
-├── export.tsx
-└── backup.tsx
-```
-
-### Data layer
-
-`lib/db/client.ts` — singleton `getDb()` / `closeDb()` via `openDatabaseAsync('nonorahwealth.db')`.
-
-`lib/db/migrations.ts` — `runMigrations(db)` creates all tables, seeds default categories, records schema version. Called once on startup from `app-store.initializeDb()`.
-
-`lib/db/queries/` — one file per table (`settings`, `categories`, `income`, `expenses`, `investments`). All query functions accept `db` as first argument. Use `snake_case → camelCase` row mappers.
-
-### State (Zustand stores)
-
-| File | Purpose |
-|------|---------|
-| `stores/app-store.ts` | DB init, settings (user name, currency symbol, onboarding flag) |
-| `stores/auth-store.ts` | PIN auth state, lock/unlock, inactivity timer state |
-| `stores/income-store.ts` | Income records for the viewed month |
-| `stores/expense-store.ts` | Expense records for the viewed month |
-| `stores/category-store.ts` | All categories (loaded once) |
-| `stores/investment-store.ts` | All investment positions |
-
-Computed values (`balance`, `portfolioValue`, `profitLoss`) are **never stored** — always derived via `lib/utils/calculations.ts`.
-
-### Theming
-
-`constants/theme.ts` exports `Colors` with `light` and `dark` objects. Fintech-specific tokens added: `surface`, `positive` (green), `negative` (red), `muted`, `border`.
-
-All screens read colors via `const colors = Colors[useColorScheme() ?? 'light']` — do not use `useThemeColor()` hook in new screens.
-
-### Inactivity lock
-
-`hooks/use-inactivity-lock.ts` — subscribed to `AppState` changes in `app/(tabs)/_layout.tsx`. If the app is backgrounded for ≥5 min and a PIN is set, it calls `authStore.lock()` and redirects to pin-entry.
-
-### Export & backup
-
-- `lib/export/excel.ts` — builds xlsx workbook (3 sheets), writes base64 to `FileSystem.documentDirectory`, shares via `expo-sharing`.
-- `lib/export/backup.ts` — copies `SQLite/nonorahwealth.db` for backup; for restore, closes the DB, copies picked file over it, reopens and remigrates.
-
-### Platform-specific files
-
-`.ios.tsx` is preferred over `.tsx` on iOS (e.g. `components/ui/icon-symbol.ios.tsx` uses native SF Symbols; `.tsx` falls back to MaterialIcons).
-
-`@/*` resolves to the repo root.
+## Rules
+- In screens whose record may be missing (`new` forms, or just deleted), never write `record!.field` inside a function: React Compiler then reads the field on every render and the screen crashes. Guard with `if (!record) return`.
+- First run: `(start)/welcome` (intro, name), `(start)/pin`, `(start)/setup` (salary, split, cash, bills, debts, investments). `saveSetup` writes it all in one transaction.
+- Never edit a released migration. Add a new version step, with a test in `tests/db.test.ts`.
+- Live database file is `nenorahwealth.db`. Always use `DB_NAME` from `lib/db/client.ts`. 1.x broke backups by writing the name twice.
+- Keep `com.nensok.nenorahwealth` and the Expo project id. Changing either orphans the user's data.
+- Dates are local `YYYY-MM-DD` strings. Never `toISOString()`.
+- Derived figures are never stored.
+- Check `checkTrades` before any change to a stock's history (`changeTrade` does).

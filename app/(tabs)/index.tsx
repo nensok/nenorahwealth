@@ -1,300 +1,107 @@
-import { useEffect, useState } from 'react';
-import { ScrollView, View, Text, StyleSheet, Pressable } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { router } from 'expo-router';
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { FadeInView } from '@/components/ui/fade-in-view';
-import { useAnimatedNumber } from '@/hooks/use-animated-number';
-import { MonthPicker } from '@/components/ui/month-picker';
-import { Card } from '@/components/ui/card';
-import { SpendingPie } from '@/components/charts/spending-pie';
-import { MonthlyTrendLine } from '@/components/charts/monthly-trend-line';
-import { useColors } from '@/hooks/use-colors';
-import { useIncomeStore } from '@/stores/income-store';
-import { useExpenseStore } from '@/stores/expense-store';
-import { useCategoryStore } from '@/stores/category-store';
-import { useAppStore } from '@/stores/app-store';
-import { getCurrentMonthYear, getLast6Months } from '@/lib/utils/date';
-import { calcBalance, calcCategorySpend } from '@/lib/utils/calculations';
-import { formatCurrency } from '@/lib/utils/currency';
-import type { MonthlySummary } from '@/types';
+import { router, type Href } from 'expo-router';
+import { useState } from 'react';
+import { View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Band, Mark, TrendLine } from '@/components/figures';
+import { Button, Dot, IconButton, LinkButton, List, Money, Notice, Page, Row, Section, Txt, useTheme } from '@/components/ui';
+import { tell } from '@/lib/app/dialog';
+import { space } from '@/lib/app/theme';
+import { currentYM, dateLabel, daysInMonth, dueLabel, monthLabel, parts, shiftYM, monthEnd, today, MONTHS } from '@/lib/core/dates';
+import { bucketLines, leftToSpend, netWorthAt, netWorthHistory, upcoming } from '@/lib/core/derive';
+import { money, r2 } from '@/lib/core/money';
+import { bringInOlder } from '@/lib/db/older';
+import { useApp, useCurrency, useSnap } from '@/stores/app';
 
-export default function DashboardScreen() {
-  const colors = useColors();
-  const { month: currentMonth, year: currentYear } = getCurrentMonthYear();
-  const [month, setMonth] = useState(currentMonth);
-  const [year, setYear] = useState(currentYear);
-  const [trendData, setTrendData] = useState<MonthlySummary[]>([]);
+export default function Home() {
+  const t = useTheme(), inset = useSafeAreaInsets(), currency = useCurrency(), s = useSnap();
+  const { older, recorded, set, write, setSettings } = useApp();
+  const [merging, setMerging] = useState(false);
+  const now = today(), ym = currentYM();
+  const left = leftToSpend(s, ym), lines = bucketLines(s, ym);
+  const daysToGo = daysInMonth(ym.year, ym.month) - parts(now).d + 1;
+  const net = netWorthAt(s, now), history = netWorthHistory(s);
+  const lastEnd = monthEnd(shiftYM(ym, -1));
+  const before = s.checkpoints.some((c) => c.date <= lastEnd) ? netWorthAt(s, lastEnd).total : null;
+  const change = before === null ? null : r2(net.total - before);
+  const soon = upcoming(s, now).filter((u) => u.date <= monthEnd(shiftYM(ym, 1))).slice(0, 5);
+  const go = (href: Href) => () => router.push(href);
 
-  const settings = useAppStore((s) => s.settings);
-  const currency = settings?.currencySymbol ?? '₦';
-
-  const loadIncome = useIncomeStore((s) => s.loadByMonth);
-  const loadExpenses = useExpenseStore((s) => s.loadByMonth);
-  const loadCategories = useCategoryStore((s) => s.load);
-  const fetchIncomeTotals = useIncomeStore((s) => s.fetchMonthlyTotals);
-  const fetchExpenseTotals = useExpenseStore((s) => s.fetchMonthlyTotals);
-  const incomeRecords = useIncomeStore((s) => s.records);
-  const expenseRecords = useExpenseStore((s) => s.records);
-  const categories = useCategoryStore((s) => s.categories);
-
-  const totalIncome = incomeRecords.reduce((s, r) => s + r.amount, 0);
-  const totalExpenses = expenseRecords.reduce((s, r) => s + r.amount, 0);
-  const balance = calcBalance(totalIncome, totalExpenses);
-  const categorySpend = calcCategorySpend(expenseRecords, categories);
-
-  // Animated counters for the debit card
-  const animBalance = useAnimatedNumber(balance, 1100);
-  const animIncome = useAnimatedNumber(totalIncome, 950);
-  const animExpenses = useAnimatedNumber(totalExpenses, 950);
-
-  useEffect(() => {
-    loadCategories();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  useEffect(() => {
-    loadIncome(month, year);
-    loadExpenses(month, year);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [month, year]);
-
-  useEffect(() => {
-    async function loadTrend() {
-      const months = getLast6Months(month, year);
-      const [incomeTotals, expenseTotals] = await Promise.all([
-        fetchIncomeTotals(months),
-        fetchExpenseTotals(months),
-      ]);
-      const summaries: MonthlySummary[] = months.map((m) => {
-        const inc = incomeTotals.find((t) => t.month === m.month && t.year === m.year)?.total ?? 0;
-        const exp = expenseTotals.find((t) => t.month === m.month && t.year === m.year)?.total ?? 0;
-        return { month: m.month, year: m.year, totalIncome: inc, totalExpenses: exp, balance: inc - exp };
-      });
-      setTrendData(summaries);
-    }
-    loadTrend();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [month, year]);
-
-  const hour = new Date().getHours();
-  const greeting = hour < 12 ? 'Good morning,' : hour < 17 ? 'Good afternoon,' : 'Good evening,';
+  async function merge() {
+    setMerging(true);
+    try {
+      const n = await write((db) => bringInOlder(db));
+      set({ older: null });
+      if (n) tell('Older records added', `${n.income} income, ${n.expenses} expenses and ${n.investments} investments were added. Any regular items came in switched off.`);
+    } catch (e) { tell('Could not add the older records', String(e)); }
+    setMerging(false);
+  }
 
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
-      <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-
-        {/* Header */}
-        <FadeInView delay={0}>
-          <View style={styles.header}>
-            <View>
-              <Text style={[styles.greeting, { color: colors.muted }]}>{greeting}</Text>
-              <Text style={[styles.name, { color: colors.text }]}>{settings?.userName || 'User'}</Text>
-            </View>
-            <Pressable
-              style={[styles.notifBtn, { backgroundColor: colors.surface, borderColor: colors.border }]}
-              onPress={() => router.push('/settings')}
-            >
-              <MaterialIcons name="person-outline" size={20} color={colors.text} />
-            </Pressable>
-          </View>
-        </FadeInView>
-
-        {/* Month picker */}
-        <FadeInView delay={80}>
-          <MonthPicker month={month} year={year} onChange={(m, y) => { setMonth(m); setYear(y); }} />
-        </FadeInView>
-
-        {/* Debit card */}
-        <FadeInView delay={160} fromY={32}>
-        <View style={styles.debitCard}>
-          {/* Decorative circles */}
-          <View style={[styles.cardCircle1, { backgroundColor: colors.accent + '18' }]} />
-          <View style={[styles.cardCircle2, { backgroundColor: colors.accent + '10' }]} />
-
-          {/* Top row: chip + logo */}
-          <View style={styles.cardTopRow}>
-            <View style={styles.chip}>
-              <View style={styles.chipInner} />
-              <View style={[styles.chipLine, styles.chipLineH]} />
-              <View style={[styles.chipLine, styles.chipLineV]} />
-            </View>
-            <MaterialIcons name="account-balance-wallet" size={22} color={colors.accent} />
-          </View>
-
-          {/* Balance */}
-          <View style={styles.cardMid}>
-            <Text style={styles.cardBalanceLabel}>Total Balance</Text>
-            <Text style={[styles.cardBalance, { color: balance >= 0 ? colors.accent : colors.negative }]}>
-              {formatCurrency(animBalance, currency)}
-            </Text>
-          </View>
-
-          {/* Bottom row: income / expenses */}
-          <View style={styles.cardBottom}>
-            <View style={styles.cardStat}>
-              <View style={[styles.cardStatIcon, { backgroundColor: colors.positive + '25' }]}>
-                <MaterialIcons name="arrow-downward" size={12} color={colors.positive} />
-              </View>
-              <View>
-                <Text style={styles.cardStatLabel}>Income</Text>
-                <Text style={[styles.cardStatValue, { color: colors.positive }]}>
-                  {formatCurrency(animIncome, currency)}
-                </Text>
-              </View>
-            </View>
-            <View style={[styles.cardStatDivider, { backgroundColor: '#FFFFFF18' }]} />
-            <View style={styles.cardStat}>
-              <View style={[styles.cardStatIcon, { backgroundColor: colors.negative + '25' }]}>
-                <MaterialIcons name="arrow-upward" size={12} color={colors.negative} />
-              </View>
-              <View>
-                <Text style={styles.cardStatLabel}>Expenses</Text>
-                <Text style={[styles.cardStatValue, { color: colors.negative }]}>
-                  {formatCurrency(animExpenses, currency)}
-                </Text>
-              </View>
-            </View>
-          </View>
+    <Page top={
+      <View style={{ backgroundColor: t.panel, paddingTop: inset.top + space.s, paddingBottom: space.xl, paddingHorizontal: space.l }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: space.l }}>
+          <View style={{ flex: 1 }}><Mark size={32} stem={t.onPanel} bar={t.gold} /></View>
+          <IconButton name="summarize" label="Reports" color={t.onPanel} onPress={go('/reports')} />
+          <IconButton name="settings" label="Settings" color={t.onPanel} onPress={go('/settings')} style={{ marginRight: -12 }} />
         </View>
-        </FadeInView>
-
-        {/* Quick actions */}
-        <FadeInView delay={300}>
-          <View style={styles.quickActions}>
-            <Pressable
-              style={[styles.actionBtn, { backgroundColor: colors.accent }]}
-              onPress={() => router.push('/income/add')}
-            >
-              <MaterialIcons name="add" size={18} color="#000" />
-              <Text style={styles.actionBtnText}>Add Income</Text>
-            </Pressable>
-            <Pressable
-              style={[styles.actionBtn, { backgroundColor: colors.surfaceElevated, borderColor: colors.border, borderWidth: 1 }]}
-              onPress={() => router.push('/expenses/add')}
-            >
-              <MaterialIcons name="remove" size={18} color={colors.text} />
-              <Text style={[styles.actionBtnText, { color: colors.text }]}>Add Expense</Text>
-            </Pressable>
-          </View>
-        </FadeInView>
-
-        {/* Spending breakdown */}
-        <FadeInView delay={400}>
-          <Card>
-            <Text style={[styles.sectionTitle, { color: colors.text }]}>Spending Breakdown</Text>
-            <SpendingPie data={categorySpend} currencySymbol={currency} />
-          </Card>
-        </FadeInView>
-
-        {/* Monthly trend */}
-        <FadeInView delay={500}>
-          <Card>
-            <View style={styles.sectionHeader}>
-              <Text style={[styles.sectionTitle, { color: colors.text }]}>6-Month Trend</Text>
-              <View style={styles.chartLegend}>
-                <View style={[styles.legendDot, { backgroundColor: colors.positive }]} />
-                <Text style={[styles.legendText, { color: colors.muted }]}>Income</Text>
-                <View style={[styles.legendDot, { backgroundColor: colors.negative }]} />
-                <Text style={[styles.legendText, { color: colors.muted }]}>Expenses</Text>
-              </View>
+        <Txt tone="onPanelMuted">{left.amount < 0 ? `Overspent in ${MONTHS[ym.month - 1]}` : `Left to spend in ${MONTHS[ym.month - 1]}`}</Txt>
+        <Money n={Math.abs(left.amount)} v="display" tone="onPanel" fit />
+        <Txt v="small" tone="onPanelMuted">
+          {left.amount > 0 && left.planned ? `${money(Math.floor(left.amount / daysToGo), currency)} a day for the next ${daysToGo} ${daysToGo === 1 ? 'day' : 'days'}` : left.planned ? `Planned ${money(left.of, currency)} for spending` : left.of > 0 ? 'Income less everything recorded so far' : 'Plan your salary to see this'}
+        </Txt>
+        {left.planned ? (
+          <View style={{ marginTop: space.l }}>
+            <Band track={t.panelTrack} label={`Plan for ${monthLabel(ym)}. ${lines.filter((b) => b.planned).map((b) => `${b.name}: ${money(b.actual, currency)} of ${money(b.planned, currency)}`).join(', ')}`}
+              parts={lines.map((b) => ({ key: b.id, value: b.planned, color: t.panelSlots[b.slot % 8], used: b.planned ? b.actual / b.planned : 0 }))} />
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: space.l, rowGap: 4, marginTop: space.m }}>
+              {lines.filter((b) => b.planned > 0).map((b) => <View key={b.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}><Dot color={t.panelSlots[b.slot % 8]} /><Txt v="small" tone="onPanel">{b.name}</Txt></View>)}
             </View>
-            <MonthlyTrendLine data={trendData} />
-          </Card>
-        </FadeInView>
+          </View>
+        ) : null}
+        <View style={{ flexDirection: 'row', gap: space.m, marginTop: space.xl }}>
+          {left.planned
+            ? <><Button label="Expense" icon="remove" kind="gold" onPress={go('/transaction?kind=expense')} style={{ flex: 1 }} /><Button label="Income" icon="add" kind="panel" onPress={go('/transaction?kind=income')} style={{ flex: 1 }} /></>
+            : <><Button label={`Plan ${MONTHS[ym.month - 1]}`} kind="gold" onPress={() => { set({ ym }); router.push('/plan-edit'); }} style={{ flex: 1 }} /><Button label="Expense" icon="remove" kind="panel" onPress={go('/transaction?kind=expense')} style={{ flex: 1 }} /></>}
+        </View>
+      </View>
+    }>
+      {older ? (
+        <Notice>
+          <Txt v="strong">Older records found</Txt>
+          <Txt v="small">{`${older.income} income, ${older.expenses} expenses and ${older.investments} investments from an earlier version are on this phone but not showing. Add them?`}</Txt>
+          <View style={{ flexDirection: 'row', gap: space.m }}>
+            <Button label="Add them" onPress={merge} busy={merging} style={{ flex: 1 }} />
+            <Button label="Not needed" kind="quiet" onPress={() => { set({ older: null }); setSettings({ olderRecordsDone: true }); }} style={{ flex: 1 }} />
+          </View>
+        </Notice>
+      ) : null}
+      {recorded ? (
+        <Notice>
+          <Txt v="small">{recorded === 1 ? '1 regular item fell due and was recorded.' : `${recorded} regular items fell due and were recorded.`}</Txt>
+          <View style={{ flexDirection: 'row', gap: space.xl }}><LinkButton label="See them" onPress={() => { set({ recorded: 0 }); router.push('/money'); }} /><LinkButton label="Dismiss" onPress={() => set({ recorded: 0 })} /></View>
+        </Notice>
+      ) : null}
 
-      </ScrollView>
-    </SafeAreaView>
+      <Section title="Net worth">
+        <View>
+          <Money n={net.total} v="title" fit />
+          {change !== null ? <Txt v="small" tone={change > 0 ? 'good' : change < 0 ? 'bad' : 'muted'}>{change === 0 ? 'No change this month' : `${change > 0 ? 'Up' : 'Down'} ${money(Math.abs(change), currency)} since ${dateLabel(lastEnd)}`}</Txt> : null}
+        </View>
+        <TrendLine data={history} color={t.slots[0]} />
+        <List>
+          <Row title="Cash" detail={net.cash === null ? 'Enter what you have now, to count it' : 'Bank and wallet'} right={net.cash === null ? 'Not set' : money(net.cash, currency)} rightTone={net.cash === null ? 'link' : undefined} onPress={go('/cash')} />
+          <Row title="Investments" right={money(net.investments, currency)} onPress={go('/wealth')} />
+          {s.goals.length ? <Row title="Savings goals" right={money(net.savings, currency)} onPress={go('/wealth')} /> : null}
+          {net.owedToMe ? <Row title="Owed to you" right={money(net.owedToMe, currency)} onPress={go('/debts')} /> : null}
+          <Row title="You owe" right={money(-net.iOwe, currency)} rightTone={net.iOwe ? 'bad' : undefined} onPress={go('/debts')} />
+        </List>
+      </Section>
+
+      <Section title="Coming up" action="Regular items" onAction={go('/recurring')}>
+        {soon.length ? (
+          <List>{soon.map((u) => <Row key={u.key} title={u.title} detail={u.detail} right={money(u.kind === 'in' ? u.amount : -u.amount, currency, { sign: true })} rightDetail={dueLabel(u.date, now)} detailTone={u.date < now ? 'bad' : 'muted'} onPress={go(u.href as Href)} />)}</List>
+        ) : <Txt tone="muted">Nothing due. Add rent, data or a salary as a regular item and it will be recorded for you on the day.</Txt>}
+      </Section>
+    </Page>
   );
 }
-
-const styles = StyleSheet.create({
-  safe: { flex: 1 },
-  scroll: { padding: 16, gap: 16, paddingBottom: 40 },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 },
-  greeting: { fontSize: 13, fontWeight: '500' },
-  name: { fontSize: 20, fontWeight: '800' },
-  notifBtn: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', borderWidth: 1 },
-
-  debitCard: {
-    borderRadius: 24,
-    padding: 24,
-    paddingBottom: 22,
-    backgroundColor: '#161E12',
-    borderWidth: 1,
-    borderColor: '#AAFF0030',
-    gap: 20,
-    overflow: 'hidden',
-    // shadow
-    shadowColor: '#AAFF00',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.12,
-    shadowRadius: 24,
-    elevation: 8,
-  },
-  cardCircle1: {
-    position: 'absolute',
-    width: 220,
-    height: 220,
-    borderRadius: 110,
-    top: -80,
-    right: -60,
-  },
-  cardCircle2: {
-    position: 'absolute',
-    width: 160,
-    height: 160,
-    borderRadius: 80,
-    bottom: -60,
-    left: -40,
-  },
-  cardTopRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  // EMV chip
-  chip: {
-    width: 36,
-    height: 28,
-    borderRadius: 5,
-    backgroundColor: '#D4A843',
-    justifyContent: 'center',
-    alignItems: 'center',
-    overflow: 'hidden',
-  },
-  chipInner: {
-    position: 'absolute',
-    width: 22,
-    height: 18,
-    borderRadius: 3,
-    borderWidth: 1,
-    borderColor: '#B8922F',
-  },
-  chipLine: { position: 'absolute', backgroundColor: '#B8922F' },
-  chipLineH: { width: 36, height: 1 },
-  chipLineV: { width: 1, height: 28 },
-  cardMid: { gap: 4 },
-  cardBalanceLabel: { fontSize: 12, fontWeight: '500', color: '#FFFFFF70', letterSpacing: 0.5 },
-  cardBalance: { fontSize: 34, fontWeight: '800', letterSpacing: -0.5 },
-  cardBottom: { flexDirection: 'row', alignItems: 'center' },
-  cardStat: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
-  cardStatIcon: { width: 28, height: 28, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
-  cardStatLabel: { fontSize: 11, fontWeight: '500', color: '#FFFFFF60', marginBottom: 2 },
-  cardStatValue: { fontSize: 14, fontWeight: '700' },
-  cardStatDivider: { width: 1, height: 36, marginHorizontal: 16 },
-
-  quickActions: { flexDirection: 'row', gap: 12 },
-  actionBtn: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    borderRadius: 100,
-    paddingVertical: 14,
-  },
-  actionBtnText: { fontWeight: '700', fontSize: 14, color: '#000' },
-
-  sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
-  sectionTitle: { fontSize: 16, fontWeight: '700' },
-  chartLegend: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  legendDot: { width: 7, height: 7, borderRadius: 4 },
-  legendText: { fontSize: 11, marginRight: 6 },
-});
